@@ -1,0 +1,49 @@
+# Dual-Engine Architecture Implementation Plan
+
+This plan details the addition of a secondary Google Places API data engine to the existing Playwright Lead Scraper, along with a user interface toggle to seamlessly switch between the two modes.
+
+## Goal Description
+The objective is to allow the user to choose between "API Mode" (fast, stable, limited data/pagination) and "Scrape Mode" (slower, deep scan, higher volume). This involves creating a new backend route file, modifying the Express server to route requests based on a toggle flag, and updating the frontend UI to display this toggle.
+
+### User Review Required
+> [!IMPORTANT]
+> The Google Places API requires an API Key. I will write the code to pull the key from a `.env` file or hardcoded constant. The user MUST provide their valid Google Cloud API key before the "API Mode" will fully function.
+
+## Proposed Changes
+
+### Backend Logic
+#### [NEW] `apiSearch.js` (file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/apiSearch.js)
+- Create a new file exporting a `searchWithAPI(filters)` function.
+- Implement a call to the Google Places API (Text Search or Nearby Search).
+- Implement pagination logic utilizing the `next_page_token` to automatically fetch consecutive pages (up to Google's 60-result limit per typical query).
+- Transform the Google API JSON response into the exact same standardized Lead Object format (`{ name, rating, reviews, website, address, phone, mapsLink, scrapedAt }`) that the frontend already expects.
+
+#### [MODIFY] [server.js](file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/server.js) (file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/server.js)
+- Import `searchWithAPI` from `./apiSearch.js`.
+- Modify the existing `app.post("/scrape")` endpoint to accept a `mode` parameter in the JSON body.
+- Implement the requested `if/else` logic block:
+    - If `mode === 'api'`, await `searchWithAPI(filters)`
+    - Else, await `scrapeWithPlaywright(filters)`
+- Return the standardized JSON response.
+
+### Frontend UI & Logic
+#### [MODIFY] [index.html](file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/public/index.html) (file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/public/index.html)
+- Add a Tailwind-styled Radio Button / Toggle switch in the top panel reading:
+    - `API Mode (Fast & Stable - Max 60)`
+    - `Scrape Mode (Deep Scan - Max 800)`
+- Ensure "Scrape Mode" is visually distinct and perhaps defaulted, or default to API based on user preference.
+
+#### [MODIFY] [app.js](file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/public/app.js) (file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/public/app.js)
+- Update the [startScrape()](file:///c:/Users/Acer/OneDrive/Desktop/leadscrapper/public/app.js#3-58) function to read the checked value of the new `mode` radio buttons.
+- Inject the `mode` variable into the `JSON.stringify({ mode, filters })` payload sent to the backend.
+- Update the UI string prompts slightly so if the user selects API mode, it doesn't say "Connecting to Edge browser...".
+
+## Verification Plan
+
+### Automated Tests
+* N/A - No local test suites exist.
+
+### Manual Verification
+1. **Frontend UI Check**: Verify the toggle appears beautifully in the Tailwind dashboard.
+2. **Scraper Mode Test**: Select "Scrape Mode". Click "Start Scraping". Verify that Microsoft Edge still opens correctly via the debug port and pulls leads just like it did in the previous session.
+3. **API Mode Test**: Select "API Mode". Click "Start Scraping". Observe the backend server logs. Verify that Edge does *not* open, and instead a direct HTTP request is made to the Google Places API. Verify the UI table populates flawlessly with the parsed API data, including paginated results.
